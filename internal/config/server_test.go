@@ -44,7 +44,7 @@ func TestParseServer(t *testing.T) {
 			name: "без аргументов берутся значения по умолчанию",
 			want: Server{
 				Address: DefaultAddress, StoreInterval: 300 * time.Second,
-				FileStoragePath: "/tmp/metrics-db.json", Restore: true, DatabaseDSN: "",
+				FileStoragePath: "", Restore: true, DatabaseDSN: "",
 			},
 		},
 		{
@@ -60,14 +60,14 @@ func TestParseServer(t *testing.T) {
 			args: []string{"-a", "127.0.0.1:9090"},
 			want: Server{
 				Address: "127.0.0.1:9090", StoreInterval: 300 * time.Second,
-				FileStoragePath: "/tmp/metrics-db.json", Restore: true,
+				FileStoragePath: "", Restore: true,
 			},
 		},
 		{name: "неизвестный флаг", args: []string{"-x=1"}, wantErr: true},
 		{name: "лишний аргумент за флагами", args: []string{"-a=localhost:9090", "run"}, wantErr: true},
 		{name: "пустой адрес", args: []string{"-a="}, wantErr: true},
 		{name: "отрицательный интервал", args: []string{"-i=-1"}, wantErr: true},
-		{name: "пустой путь", args: []string{"-f="}, wantErr: true},
+		{name: "пустой путь означает хранилище в памяти", args: []string{"-f="}, want: Server{Address: DefaultAddress, StoreInterval: 300 * time.Second, Restore: true}},
 	}
 
 	for _, tt := range tests {
@@ -134,4 +134,22 @@ func TestParseServerInvalidEnvironment(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestParseServerFileStorageFallback(t *testing.T) {
+	clearServerEnvironment(t)
+	got, err := parseServer(nil, io.Discard)
+	if err != nil { t.Fatal(err) }
+	if got.FileStoragePath != "" { t.Fatalf("default file path = %q; expected memory fallback", got.FileStoragePath) }
+
+	clearServerEnvironment(t)
+	got, err = parseServer([]string{"-f=metrics.json"}, io.Discard)
+	if err != nil { t.Fatal(err) }
+	if got.FileStoragePath != "metrics.json" { t.Fatalf("file path = %q; expected metrics.json", got.FileStoragePath) }
+
+	clearServerEnvironment(t)
+	t.Setenv("FILE_STORAGE_PATH", "")
+	got, err = parseServer([]string{"-f=metrics.json"}, io.Discard)
+	if err != nil { t.Fatal(err) }
+	if got.FileStoragePath != "" { t.Fatalf("empty FILE_STORAGE_PATH = %q; expected memory fallback", got.FileStoragePath) }
 }

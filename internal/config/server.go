@@ -34,7 +34,7 @@ func parseServer(args []string, out io.Writer) (Server, error) {
 	var storeInterval int
 	fs.StringVar(&cfg.Address, "a", DefaultAddress, "адрес эндпоинта HTTP-сервера в формате host:port")
 	fs.IntVar(&storeInterval, "i", 300, "интервал сохранения метрик в секундах; 0 — синхронно")
-	fs.StringVar(&cfg.FileStoragePath, "f", "/tmp/metrics-db.json", "путь к файлу сохранения метрик")
+	fs.StringVar(&cfg.FileStoragePath, "f", "", "путь к файлу сохранения метрик")
 	fs.BoolVar(&cfg.Restore, "r", true, "восстанавливать метрики из файла при запуске")
 	fs.StringVar(&cfg.DatabaseDSN, "d", "", "строка подключения к PostgreSQL")
 
@@ -72,10 +72,6 @@ func parseServer(args []string, out io.Writer) (Server, error) {
 	if storeInterval < 0 {
 		return Server{}, fail(fs, "flag -i: store interval must not be negative, got %d", storeInterval)
 	}
-	if cfg.FileStoragePath == "" {
-		return Server{}, fail(fs, "flag -f: file storage path must not be empty")
-	}
-
 	cfg.StoreInterval = time.Duration(storeInterval) * time.Second
 	return cfg, nil
 }
