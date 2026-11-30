@@ -1,95 +1,62 @@
 package agent
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/go-resty/resty/v2"
-
 	models "github.com/GritsyukLeonid/go-musthave-metrics/internal/model"
 )
 
-// clientTimeout ограничивает одну отправку. Без таймаута клиент ждёт ответ
-// вечно, и один зависший сервер остановил бы весь цикл агента.
 const clientTimeout = 5 * time.Second
-
-// Client отправляет метрики на сервер в формате инкремента 2:
-// POST /update/<тип>/<имя>/<значение> с пустым телом.
-type Client struct {
-	client *resty.Client
-}
-
-// NewClient готовит клиента для адреса вида "http://localhost:8080".
-//
-// Адрес и общие заголовки задаются один раз на клиенте, а не собираются
-// на каждой из двадцати девяти метрик в отчёте.
+type Client struct { client *resty.Client }
 func NewClient(baseURL string) *Client {
-	client := resty.New().
-		// Хвостовой слэш в адресе дал бы "//update/..." — путь с пустым
-		// сегментом, который сервер отправит в редирект вместо обработки.
-		SetBaseURL(strings.TrimRight(baseURL, "/")).
-		SetTimeout(clientTimeout).
-		SetHeader("Content-Type", "text/plain")
-
-	return &Client{client: client}
+	return &Client{client: resty.New().SetBaseURL(strings.TrimRight(baseURL, "/")).SetTimeout(clientTimeout)}
 }
 
-// Send отправляет одну метрику и возвращает ошибку, если сервер ответил
-// не 200 или не ответил вовсе.
 func (c *Client) Send(ctx context.Context, m models.Metrics) error {
-	value, err := formatValue(m)
-	if err != nil {
-		return err
-	}
+	if err := validateOutgoingMetric(m); err != nil { return err }
+	body, err := json.Marshal(m)
+	if err != nil { return fmt.Errorf("marshal metric %s: %w", m.ID, err) }
+	return c.postCompressed(ctx, "/update/", body)
+}
 
-	// SetPathParams подставляет сегменты с экранированием (url.PathEscape):
-	// имя метрики приходит из карты, а не из констант, и символ "/" в нём
-	// поехал бы в путь как разделитель сегментов.
-	//
-	// Тело не задаётся: в этом формате значение целиком лежит в пути.
-	// Resty сам читает и закрывает тело ответа, поэтому соединение
-	// возвращается в пул, а не течёт по одному на метрику.
-	resp, err := c.client.R().
-		SetContext(ctx).
-		SetPathParams(map[string]string{
-			"type":  m.MType,
-			"name":  m.ID,
-			"value": value,
-		}).
-		Post("/update/{type}/{name}/{value}")
-	if err != nil {
-		return fmt.Errorf("send %s: %w", m.ID, err)
-	}
+func (c *Client) SendBatch(ctx context.Context, metrics []models.Metrics) error {
+	if len(metrics) == 0 { return nil }
+	for _, m := range metrics { if err := validateOutgoingMetric(m); err != nil { return err } }
+	body, err := json.Marshal(metrics)
+	if err != nil { return fmt.Errorf("marshal metrics batch: %w", err) }
+	return c.postCompressed(ctx, "/updates/", body)
+}
 
-	if resp.StatusCode() != http.StatusOK {
-		return fmt.Errorf("send %s: unexpected status %s", m.ID, resp.Status())
+func validateOutgoingMetric(m models.Metrics) error {
+	switch m.MType {
+	case models.Gauge: if m.Value == nil { return fmt.Errorf("gauge %s: value is not set", m.ID) }
+	case models.Counter: if m.Delta == nil { return fmt.Errorf("counter %s: delta is not set", m.ID) }
+	default: return fmt.Errorf("metric %s: unknown type %q", m.ID, m.MType)
 	}
-
+	if m.ID == "" { return fmt.Errorf("metric name is empty") }
 	return nil
 }
 
-// formatValue переводит значение метрики в сегмент пути.
-func formatValue(m models.Metrics) (string, error) {
-	switch m.MType {
-	case models.Gauge:
-		if m.Value == nil {
-			return "", fmt.Errorf("gauge %s: value is not set", m.ID)
-		}
-		// 'f' и точность -1: минимум цифр, по которым ParseFloat вернёт
-		// ровно то же число, и без экспоненты, которую неудобно читать в URL.
-		return strconv.FormatFloat(*m.Value, 'f', -1, 64), nil
-
-	case models.Counter:
-		if m.Delta == nil {
-			return "", fmt.Errorf("counter %s: delta is not set", m.ID)
-		}
-		return strconv.FormatInt(*m.Delta, 10), nil
-
-	default:
-		return "", fmt.Errorf("metric %s: unknown type %q", m.ID, m.MType)
-	}
+func (c *Client) postCompressed(ctx context.Context, path string, body []byte) error {
+	var compressed bytes.Buffer
+	zw := gzip.NewWriter(&compressed)
+	if _, err := zw.Write(body); err != nil { return fmt.Errorf("compress request: %w", err) }
+	if err := zw.Close(); err != nil { return fmt.Errorf("compress request: %w", err) }
+	resp, err := c.client.R().SetContext(ctx).
+		SetHeader("Content-Type", "application/json").
+		SetHeader("Content-Encoding", "gzip").
+		SetHeader("Accept-Encoding", "gzip").
+		SetHeader("Accept", "application/json").
+		SetBody(compressed.Bytes()).Post(path)
+	if err != nil { return fmt.Errorf("send %s: %w", path, err) }
+	if resp.StatusCode() != http.StatusOK { return fmt.Errorf("send %s: unexpected status %s", path, resp.Status()) }
+	return nil
 }
