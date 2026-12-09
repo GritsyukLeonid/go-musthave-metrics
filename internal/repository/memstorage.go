@@ -18,10 +18,14 @@ type Repository interface {
 	Counters() map[string]int64
 }
 
-// ContextUpdater lets request handlers propagate cancellation into storage operations.
-type ContextUpdater interface {
+// MetricContextUpdater lets handlers propagate cancellation into single-metric updates.
+type MetricContextUpdater interface {
 	UpdateGaugeContext(ctx context.Context, name string, value float64) error
 	UpdateCounterContext(ctx context.Context, name string, delta int64) error
+}
+
+// BatchContextUpdater lets batch handlers propagate cancellation into storage operations.
+type BatchContextUpdater interface {
 	UpdateBatchContext(ctx context.Context, metrics []models.Metrics) error
 }
 
@@ -50,7 +54,9 @@ func (s *MemStorage) UpdateCounter(name string, delta int64) {
 }
 
 func (s *MemStorage) UpdateGaugeContext(ctx context.Context, name string, value float64) error {
-	if err := ctx.Err(); err != nil { return err }
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	s.UpdateGauge(name, value)
 	return nil
 }
@@ -128,4 +134,5 @@ func (s *MemStorage) Counters() map[string]int64 {
 
 var _ Repository = (*MemStorage)(nil)
 var _ BatchUpdater = (*MemStorage)(nil)
-var _ ContextUpdater = (*MemStorage)(nil)
+var _ MetricContextUpdater = (*MemStorage)(nil)
+var _ BatchContextUpdater = (*MemStorage)(nil)

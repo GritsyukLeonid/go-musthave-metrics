@@ -152,42 +152,64 @@ func (s *FileStorage) UpdateCounter(name string, delta int64) {
 }
 
 func (s *FileStorage) UpdateGaugeContext(ctx context.Context, name string, value float64) error {
-	if err := ctx.Err(); err != nil { return err }
-	if store, ok := s.store.(ContextUpdater); ok {
-		if err := store.UpdateGaugeContext(ctx, name, value); err != nil { return err }
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if store, ok := s.store.(MetricContextUpdater); ok {
+		if err := store.UpdateGaugeContext(ctx, name, value); err != nil {
+			return err
+		}
 	} else {
 		s.store.UpdateGauge(name, value)
 	}
-	if s.storeInterval == 0 { return s.Save() }
+	if s.storeInterval == 0 {
+		return s.Save()
+	}
 	return nil
 }
 
 func (s *FileStorage) UpdateCounterContext(ctx context.Context, name string, delta int64) error {
-	if err := ctx.Err(); err != nil { return err }
-	if store, ok := s.store.(ContextUpdater); ok {
-		if err := store.UpdateCounterContext(ctx, name, delta); err != nil { return err }
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if store, ok := s.store.(MetricContextUpdater); ok {
+		if err := store.UpdateCounterContext(ctx, name, delta); err != nil {
+			return err
+		}
 	} else {
 		s.store.UpdateCounter(name, delta)
 	}
-	if s.storeInterval == 0 { return s.Save() }
+	if s.storeInterval == 0 {
+		return s.Save()
+	}
 	return nil
 }
 
 func (s *FileStorage) UpdateBatchContext(ctx context.Context, metrics []models.Metrics) error {
-	if err := ctx.Err(); err != nil { return err }
-	if store, ok := s.store.(ContextUpdater); ok {
-		if err := store.UpdateBatchContext(ctx, metrics); err != nil { return err }
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if store, ok := s.store.(BatchContextUpdater); ok {
+		if err := store.UpdateBatchContext(ctx, metrics); err != nil {
+			return err
+		}
 	} else if store, ok := s.store.(BatchUpdater); ok {
-		if err := store.UpdateBatch(metrics); err != nil { return err }
+		if err := store.UpdateBatch(metrics); err != nil {
+			return err
+		}
 	} else {
 		for _, m := range metrics {
 			switch m.MType {
-			case models.Gauge: s.store.UpdateGauge(m.ID, *m.Value)
-			case models.Counter: s.store.UpdateCounter(m.ID, *m.Delta)
+			case models.Gauge:
+				s.store.UpdateGauge(m.ID, *m.Value)
+			case models.Counter:
+				s.store.UpdateCounter(m.ID, *m.Delta)
 			}
 		}
 	}
-	if s.storeInterval == 0 { return s.Save() }
+	if s.storeInterval == 0 {
+		return s.Save()
+	}
 	return nil
 }
 
@@ -208,4 +230,5 @@ func (s *FileStorage) Counters() map[string]int64 {
 }
 
 var _ Repository = (*FileStorage)(nil)
-var _ ContextUpdater = (*FileStorage)(nil)
+var _ MetricContextUpdater = (*FileStorage)(nil)
+var _ BatchContextUpdater = (*FileStorage)(nil)

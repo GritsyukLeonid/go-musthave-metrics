@@ -78,3 +78,21 @@ func TestRetryPostgresDoesNotRetryNonRetriableError(t *testing.T) {
 		t.Fatalf("attempts = %d, want 1", attempts)
 	}
 }
+
+func TestRetryPostgresStopsWhenContextCanceled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	attempts := 0
+	err := retryPostgresWithDelays(ctx, func() error {
+		attempts++
+		return &pgconn.PgError{Code: "08006", Message: "connection failure"}
+	}, []time.Duration{0, 0, 0})
+
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %v, want context.Canceled", err)
+	}
+	if attempts != 0 {
+		t.Fatalf("attempts = %d, want 0", attempts)
+	}
+}

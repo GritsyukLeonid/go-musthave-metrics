@@ -68,7 +68,7 @@ func TestRetryTransportStopsWhenContextCanceled(t *testing.T) {
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("error = %v, want context.Canceled", err)
 	}
-	if attempts != 1 {
-		t.Fatalf("attempts = %d, want 1", attempts)
+	if attempts != 0 {
+		t.Fatalf("attempts = %d, want 0", attempts)
 	}
 }

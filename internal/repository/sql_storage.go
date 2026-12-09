@@ -7,12 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"strings"
 	"syscall"
 	"time"
 
 	models "github.com/GritsyukLeonid/go-musthave-metrics/internal/model"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgerrcode"
 )
 
 //go:embed migrations/*.sql
@@ -61,7 +61,7 @@ func isPostgresTransportError(err error) bool {
 	if errors.As(err, &pgErr) {
 		// Class 08: connection exception; Class 40: transaction rollback
 		// (including serialization failures and deadlocks).
-		return strings.HasPrefix(pgErr.Code, "08") || strings.HasPrefix(pgErr.Code, "40")
+		return pgerrcode.IsConnectionException(pgErr.Code) || pgerrcode.IsTransactionRollback(pgErr.Code)
 	}
 	// The pgx driver may surface connection loss without a PostgreSQL ErrorResponse.
 	return errors.Is(err, syscall.ECONNRESET) ||
@@ -224,3 +224,5 @@ func (s *SQLStorage) Migrate() error {
 
 var _ Repository = (*SQLStorage)(nil)
 var _ BatchUpdater = (*SQLStorage)(nil)
+var _ MetricContextUpdater = (*SQLStorage)(nil)
+var _ BatchContextUpdater = (*SQLStorage)(nil)

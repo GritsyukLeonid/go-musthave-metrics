@@ -29,7 +29,7 @@ func (h *Updates) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if batch, ok := h.store.(repository.ContextUpdater); ok {
+	if batch, ok := h.store.(repository.BatchContextUpdater); ok {
 		if err := batch.UpdateBatchContext(r.Context(), metrics); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return

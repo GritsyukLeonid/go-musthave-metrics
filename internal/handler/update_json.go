@@ -33,7 +33,7 @@ func (h *UpdateJSON) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "gauge value is required", http.StatusBadRequest)
 			return
 		}
-		if store, ok := h.store.(repository.ContextUpdater); ok {
+		if store, ok := h.store.(repository.MetricContextUpdater); ok {
 			if err := store.UpdateGaugeContext(r.Context(), metric.ID, *metric.Value); err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
@@ -46,7 +46,7 @@ func (h *UpdateJSON) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "counter delta is required", http.StatusBadRequest)
 			return
 		}
-		if store, ok := h.store.(repository.ContextUpdater); ok {
+		if store, ok := h.store.(repository.MetricContextUpdater); ok {
 			if err := store.UpdateCounterContext(r.Context(), metric.ID, *metric.Delta); err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return

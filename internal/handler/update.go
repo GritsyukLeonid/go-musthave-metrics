@@ -35,7 +35,7 @@ func (h *Update) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "gauge value must be a float64: "+rawValue, http.StatusBadRequest)
 			return
 		}
-		if store, ok := h.store.(repository.ContextUpdater); ok {
+		if store, ok := h.store.(repository.MetricContextUpdater); ok {
 			if err := store.UpdateGaugeContext(r.Context(), name, value); err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
@@ -49,7 +49,7 @@ func (h *Update) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "counter value must be an int64: "+rawValue, http.StatusBadRequest)
 			return
 		}
-		if store, ok := h.store.(repository.ContextUpdater); ok {
+		if store, ok := h.store.(repository.MetricContextUpdater); ok {
 			if err := store.UpdateCounterContext(r.Context(), name, delta); err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
