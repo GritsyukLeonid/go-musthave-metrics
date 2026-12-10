@@ -29,7 +29,11 @@ func newStubSender() *stubSender {
 	return &stubSender{reports: make(chan struct{}, 1)}
 }
 
-func (s *stubSender) Send(_ context.Context, m models.Metrics) error {
+func (s *stubSender) Send(ctx context.Context, m models.Metrics) error {
+	return s.SendBatch(ctx, []models.Metrics{m})
+}
+
+func (s *stubSender) SendBatch(_ context.Context, metrics []models.Metrics) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -37,16 +41,18 @@ func (s *stubSender) Send(_ context.Context, m models.Metrics) error {
 		return s.err
 	}
 
-	s.sent = append(s.sent, m)
-	if m.ID == PollCount {
-		// Неблокирующая отправка: тест может ещё не ждать сигнал,
-		// а агент не должен на нём вставать.
-		select {
-		case s.reports <- struct{}{}:
-		default:
+	s.sent = append(s.sent, metrics...)
+	for _, m := range metrics {
+		if m.ID == PollCount {
+			// Неблокирующая отправка: тест может ещё не ждать сигнал,
+			// а агент не должен на нём вставать.
+			select {
+			case s.reports <- struct{}{}:
+			default:
+			}
+			break
 		}
 	}
-
 	return nil
 }
 
@@ -266,4 +272,12 @@ type senderFunc func(ctx context.Context, m models.Metrics) error
 
 func (f senderFunc) Send(ctx context.Context, m models.Metrics) error { return f(ctx, m) }
 
+func (f senderFunc) SendBatch(ctx context.Context, metrics []models.Metrics) error {
+	if len(metrics) == 0 {
+		return nil
+	}
+	return f(ctx, metrics[0])
+}
+
 var _ Sender = senderFunc(nil)
+var _ BatchSender = senderFunc(nil)
