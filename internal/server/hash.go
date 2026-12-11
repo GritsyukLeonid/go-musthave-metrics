@@ -30,11 +30,13 @@ func HashRequestSHA256(key string) func(http.Handler) http.Handler {
 			r.Body = io.NopCloser(bytes.NewReader(body))
 			r.ContentLength = int64(len(body))
 
-			expected := hashutil.Hash(body, key)
 			provided := r.Header.Get("HashSHA256")
-			if len(provided) != len(expected) || subtle.ConstantTimeCompare([]byte(provided), []byte(expected)) != 1 {
-				http.Error(w, "invalid HashSHA256", http.StatusBadRequest)
-				return
+			if provided != "" {
+				expected := hashutil.Hash(body, key)
+				if len(provided) != len(expected) || subtle.ConstantTimeCompare([]byte(provided), []byte(expected)) != 1 {
+					http.Error(w, "invalid HashSHA256", http.StatusBadRequest)
+					return
+				}
 			}
 
 			next.ServeHTTP(w, r)

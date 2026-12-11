@@ -36,7 +36,7 @@ func TestHashRequestSHA256(t *testing.T) {
 	}{
 		{name: "valid", signature: hashutil.Hash([]byte(body), key), want: http.StatusNoContent, wantCall: true},
 		{name: "invalid", signature: "wrong", want: http.StatusBadRequest},
-		{name: "missing", signature: "", want: http.StatusBadRequest},
+		{name: "missing", signature: "", want: http.StatusNoContent, wantCall: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
