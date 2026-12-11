@@ -26,8 +26,8 @@ func TestParseAgent(t *testing.T) {
 		},
 		{
 			name: "все флаги разом",
-			args: []string{"-a=localhost:9090", "-r=5", "-p=1"},
-			want: Agent{Address: "localhost:9090", ReportInterval: 5 * time.Second, PollInterval: time.Second},
+			args: []string{"-a=localhost:9090", "-r=5", "-p=1", "-k=secret"},
+			want: Agent{Address: "localhost:9090", ReportInterval: 5 * time.Second, PollInterval: time.Second, Key: "secret"},
 		},
 		{
 			name: "флаги отдельными аргументами",
@@ -91,6 +91,17 @@ func TestParseAgent(t *testing.T) {
 				t.Errorf("parseAgent(%q) = %+v; ожидалось %+v", tt.args, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestParseAgentKeyEnvironment(t *testing.T) {
+	t.Setenv("KEY", "env-secret")
+	got, err := parseAgent(nil, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Key != "env-secret" {
+		t.Fatalf("Key = %q", got.Key)
 	}
 }
 

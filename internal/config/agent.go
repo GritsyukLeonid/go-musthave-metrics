@@ -16,6 +16,7 @@ type Agent struct {
 	ReportInterval time.Duration
 	// PollInterval — частота опроса метрик из пакета runtime, флаг -p.
 	PollInterval time.Duration
+	Key            string
 }
 
 // ParseAgent разбирает аргументы агента, обычно os.Args[1:].
@@ -34,6 +35,7 @@ func parseAgent(args []string, out io.Writer) (Agent, error) {
 	var report, poll int
 
 	fs.StringVar(&cfg.Address, "a", DefaultAddress, "адрес эндпоинта HTTP-сервера в формате host:port")
+	fs.StringVar(&cfg.Key, "k", "", "ключ для подписи данных")
 	fs.IntVar(&report, "r", int(DefaultReportInterval.Seconds()), "частота отправки метрик на сервер, секунды")
 	fs.IntVar(&poll, "p", int(DefaultPollInterval.Seconds()), "частота опроса метрик из пакета runtime, секунды")
 
@@ -41,6 +43,9 @@ func parseAgent(args []string, out io.Writer) (Agent, error) {
 		return Agent{}, err
 	}
 
+	if value, exists := os.LookupEnv("KEY"); exists {
+		cfg.Key = value
+	}
 	if value, exists := os.LookupEnv("ADDRESS"); exists {
 		cfg.Address = value
 	}

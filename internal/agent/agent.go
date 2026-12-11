@@ -18,6 +18,7 @@ type BatchSender interface {
 
 type Config struct {
 	ServerURL      string
+	Key            string
 	PollInterval   time.Duration
 	ReportInterval time.Duration
 }
@@ -29,7 +30,7 @@ type Agent struct {
 }
 
 func New(cfg Config) *Agent {
-	return newAgent(NewCollector(), NewClient(cfg.ServerURL), cfg.PollInterval, cfg.ReportInterval)
+	return newAgent(NewCollector(), NewClient(cfg.ServerURL, cfg.Key), cfg.PollInterval, cfg.ReportInterval)
 }
 func newAgent(collector *Collector, sender Sender, poll, report time.Duration) *Agent {
 	return &Agent{collector: collector, sender: sender, pollInterval: poll, reportInterval: report}
