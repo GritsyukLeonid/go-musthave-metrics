@@ -46,8 +46,8 @@ func HashRequestSHA256(key string) func(http.Handler) http.Handler {
 	}
 }
 
-// HashResponseSHA256 signs the exact response body written to the client.
-// It must wrap response compression middleware so the hash matches transmitted bytes.
+// HashResponseSHA256 signs the response representation before optional gzip compression.
+// It wraps response compression and hashes the decompressed representation when gzip is used.
 func HashResponseSHA256(key string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
