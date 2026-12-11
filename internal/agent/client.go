@@ -10,17 +10,16 @@ import (
 	"strings"
 	"time"
 
+	models "github.com/GritsyukLeonid/go-musthave-metrics/internal/hashutil"
 	models "github.com/GritsyukLeonid/go-musthave-metrics/internal/model"
 	"github.com/go-resty/resty/v2"
 )
 
 const clientTimeout = 5 * time.Second
 
-type Client struct{ client *resty.Client }
+type Client struct {\n client *resty.Client\n key string\n}
 
-func NewClient(baseURL string) *Client {
-	return &Client{client: resty.New().SetBaseURL(strings.TrimRight(baseURL, "/")).SetTimeout(clientTimeout)}
-}
+func NewClient(baseURL string, keys ...string) *Client {\n\tkey := ""\n\tif len(keys) > 0 {\n\t\tkey = keys[0]\n\t}\n\treturn &Client{client: resty.New().SetBaseURL(strings.TrimRight(baseURL, "/")).SetTimeout(clientTimeout), key: key}\n}
 
 func (c *Client) Send(ctx context.Context, m models.Metrics) error {
 	if err := validateOutgoingMetric(m); err != nil {
@@ -77,12 +76,13 @@ func (c *Client) postCompressed(ctx context.Context, path string, body []byte) e
 	if err := zw.Close(); err != nil {
 		return fmt.Errorf("compress request: %w", err)
 	}
-	resp, err := c.client.R().SetContext(ctx).
+	request := c.client.R().SetContext(ctx).
 		SetHeader("Content-Type", "application/json").
 		SetHeader("Content-Encoding", "gzip").
 		SetHeader("Accept-Encoding", "gzip").
-		SetHeader("Accept", "application/json").
-		SetBody(compressed.Bytes()).Post(path)
+		SetHeader("Accept", "application/json")
+	if c.key != "" {\n\t\trequest.SetHeader("HashSHA256", hashutil.Hash(compressed.Bytes(), c.key))\n\t}
+	resp, err := request.SetBody(compressed.Bytes()).Post(path)
 	if err != nil {
 		return fmt.Errorf("send %s: %w", path, err)
 	}

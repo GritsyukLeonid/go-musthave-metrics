@@ -9,7 +9,7 @@ import (
 
 func clearServerEnvironment(t *testing.T) {
 	t.Helper()
-	for _, key := range []string{"ADDRESS", "STORE_INTERVAL", "FILE_STORAGE_PATH", "RESTORE", "DATABASE_DSN"} {
+	for _, key := range []string{"ADDRESS", "STORE_INTERVAL", "FILE_STORAGE_PATH", "RESTORE", "DATABASE_DSN", "KEY"} {
 		value, existed := os.LookupEnv(key)
 		if err := os.Unsetenv(key); err != nil {
 			t.Fatal(err)
@@ -49,10 +49,10 @@ func TestParseServer(t *testing.T) {
 		},
 		{
 			name: "параметры через флаги",
-			args: []string{"-a=localhost:9090", "-i=0", "-f=metrics.json", "-r=false", "-d=postgres://user:pass@localhost/db"},
+			args: []string{"-a=localhost:9090", "-i=0", "-f=metrics.json", "-r=false", "-d=postgres://user:pass@localhost/db", "-k=secret"},
 			want: Server{
 				Address: "localhost:9090", StoreInterval: 0,
-				FileStoragePath: "metrics.json", Restore: false, DatabaseDSN: "postgres://user:pass@localhost/db",
+				FileStoragePath: "metrics.json", Restore: false, DatabaseDSN: "postgres://user:pass@localhost/db", Key: "secret",
 			},
 		},
 		{
@@ -114,6 +114,8 @@ func TestParseServerEnvironmentOverridesFlags(t *testing.T) {
 		t.Fatalf("parseServer() = %+v; ожидалось %+v", got, want)
 	}
 }
+
+func TestParseServerKeyEnvironment(t *testing.T) {\n\tclearServerEnvironment(t)\n\tt.Setenv("KEY", "env-secret")\n\tgot, err := parseServer(nil, io.Discard)\n\tif err != nil { t.Fatal(err) }\n\tif got.Key != "env-secret" { t.Fatalf("Key = %q", got.Key) }\n}
 
 func TestParseServerInvalidEnvironment(t *testing.T) {
 	tests := []struct {

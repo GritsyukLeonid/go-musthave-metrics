@@ -81,7 +81,7 @@ func run(cfg config.Server) error {
 	}
 	defer logger.Sync()
 
-	httpServer := &http.Server{Addr: cfg.Address, Handler: server.NewRouter(store, logger, db)}
+	httpServer := &http.Server{Addr: cfg.Address, Handler: server.NewRouterWithKey(store, logger, db, cfg.Key)}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if fileStore != nil {

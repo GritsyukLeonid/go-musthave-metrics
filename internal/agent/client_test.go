@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	models "github.com/GritsyukLeonid/go-musthave-metrics/internal/model"
+	"github.com/GritsyukLeonid/go-musthave-metrics/internal/hashutil"
 )
 
 func gauge(name string, value float64) models.Metrics {
@@ -226,5 +227,29 @@ func TestClientSendRespectsContext(t *testing.T) {
 
 	if err := NewClient(srv.URL).Send(ctx, gauge("Alloc", 1)); err == nil {
 		t.Error("Send() с отменённым контекстом вернул nil; ожидалась ошибка")
+	}
+}
+
+func TestClientSignsCompressedBody(t *testing.T) {
+	const key = "secret"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("read request body: %v", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		if got, want := r.Header.Get("HashSHA256"), hashutil.Hash(body, key); got != want {
+			t.Errorf("HashSHA256 = %q, want %q", got, want)
+		}
+		if r.Header.Get("Content-Encoding") != "gzip" {
+			t.Errorf("Content-Encoding = %q, want gzip", r.Header.Get("Content-Encoding"))
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	if err := NewClient(srv.URL, key).Send(t.Context(), gauge("Alloc", 1.5)); err != nil {
+		t.Fatalf("Send() returned error: %v", err)
 	}
 }

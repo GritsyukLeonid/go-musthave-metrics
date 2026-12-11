@@ -45,6 +45,7 @@ func run(cfg config.Agent) error {
 
 	a := agent.New(agent.Config{
 		ServerURL:      serverURL,
+		Key:            cfg.Key,
 		PollInterval:   cfg.PollInterval,
 		ReportInterval: cfg.ReportInterval,
 	})
