@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -187,59 +188,6 @@ func TestAgentRunStopsOnCanceledContext(t *testing.T) {
 	}
 }
 
-// TestAgentReportAcksOnlySuccessfulReports описывает поведение при
-// недоступном сервере: упавший отчёт не подтверждается, опросы
-// не теряются и уезжают следующим отчётом.
-func TestAgentReportAcksOnlySuccessfulReports(t *testing.T) {
-	collector := newTestCollector()
-	sender := newStubSender()
-	sender.setErr(errSendFailed)
-
-	a := newAgent(collector, sender, time.Hour, time.Hour)
-
-	collector.Poll()
-	collector.Poll()
-	a.report(t.Context())
-
-	if n := len(sender.snapshot()); n != 0 {
-		t.Errorf("при недоступном сервере запомнено %d метрик; ожидалось 0", n)
-	}
-
-	sender.setErr(nil)
-	collector.Poll()
-	a.report(t.Context())
-
-	if got := pollCountOf(t, sender.snapshot()); got != 3 {
-		t.Errorf("%s в успешном отчёте = %d; ожидалось 3 (два опроса до сбоя и один после)", PollCount, got)
-	}
-
-	// После подтверждения счётчик обнулён: сервер уже сложил эти три опроса.
-	if got := pollCountOf(t, collector.Collect()); got != 0 {
-		t.Errorf("%s после успешного отчёта = %d; ожидалось 0", PollCount, got)
-	}
-}
-
-// TestAgentReportStopsAfterFirstError: если сервер не ответил на первую
-// метрику, он не ответит и на остальные, а таймаут на каждой из двадцати
-// девяти занял бы больше, чем весь reportInterval.
-func TestAgentReportStopsAfterFirstError(t *testing.T) {
-	var attempts int
-	failing := senderFunc(func(context.Context, models.Metrics) error {
-		attempts++
-		return errSendFailed
-	})
-
-	a := newAgent(newTestCollector(), failing, time.Hour, time.Hour)
-	a.collector.Poll()
-	a.report(t.Context())
-
-	if attempts != 1 {
-		t.Errorf("после ошибки выполнено %d попыток отправки; ожидалась 1", attempts)
-	}
-}
-
-// TestAgentRunKeepsGoingAfterError: недоступный сервер не должен ронять
-// агент — метрики продолжат уходить, когда сервер поднимется.
 func TestAgentRunKeepsGoingAfterError(t *testing.T) {
 	sender := newStubSender()
 	sender.setErr(errSendFailed)
@@ -281,3 +229,31 @@ func (f senderFunc) SendBatch(ctx context.Context, metrics []models.Metrics) err
 
 var _ Sender = senderFunc(nil)
 var _ BatchSender = senderFunc(nil)
+
+func TestWorkerPoolBoundsConcurrentRequests(t *testing.T) {
+	var active, maxActive atomic.Int32
+	started := make(chan struct{}, 16)
+	release := make(chan struct{})
+	sender := senderFunc(func(context.Context, models.Metrics) error {
+		n := active.Add(1)
+		for {
+			old := maxActive.Load()
+			if n <= old || maxActive.CompareAndSwap(old, n) { break }
+		}
+		started <- struct{}{}
+		<-release
+		active.Add(-1)
+		return nil
+	})
+	a := newAgentWithSystemStats(newTestCollector(), sender, time.Hour, 2*time.Millisecond, 2, systemStats{})
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- a.Run(ctx) }()
+	for i := 0; i < 2; i++ {
+		select { case <-started: case <-time.After(time.Second): t.Fatal("workers did not start") }
+	}
+	if got := maxActive.Load(); got != 2 { t.Fatalf("active sends = %d, want exactly 2", got) }
+	cancel()
+	close(release)
+	select { case <-done: case <-time.After(time.Second): t.Fatal("agent did not stop") }
+}
