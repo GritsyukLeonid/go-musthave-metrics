@@ -183,3 +183,25 @@ func TestHashMiddlewareWithGzipRequest(t *testing.T) {
 		t.Fatalf("response hash = %q, want %q", got, want)
 	}
 }
+
+func TestHashMiddlewareRejectsInvalidSignatureAndSignsError(t *testing.T) {
+	const key = "secret"
+	called := false
+	handler := HashResponseSHA256(key)(HashRequestSHA256(key)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		called = true
+	})))
+	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader("payload"))
+	req.Header.Set("HashSHA256", "invalid")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusBadRequest)
+	}
+	if called {
+		t.Fatal("handler was called for an invalid signature")
+	}
+	if got, want := rec.Header().Get("HashSHA256"), hashutil.Hash(rec.Body.Bytes(), key); got != want {
+		t.Fatalf("error response hash = %q, want %q", got, want)
+	}
+}
