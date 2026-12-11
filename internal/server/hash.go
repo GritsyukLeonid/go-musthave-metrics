@@ -2,9 +2,11 @@ package server
 
 import (
 	"bytes"
+	"compress/gzip"
 	"crypto/subtle"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/GritsyukLeonid/go-musthave-metrics/internal/hashutil"
 )
@@ -60,7 +62,17 @@ func HashResponseSHA256(key string) func(http.Handler) http.Handler {
 			if buffered.status == 0 {
 				buffered.status = http.StatusOK
 			}
-			w.Header().Set("HashSHA256", hashutil.Hash(buffered.body.Bytes(), key))
+			responseBody := buffered.body.Bytes()
+			if strings.EqualFold(w.Header().Get("Content-Encoding"), "gzip") {
+				reader, err := gzip.NewReader(bytes.NewReader(responseBody))
+				if err == nil {
+					if decompressed, readErr := io.ReadAll(reader); readErr == nil {
+						responseBody = decompressed
+					}
+					_ = reader.Close()
+				}
+			}
+			w.Header().Set("HashSHA256", hashutil.Hash(responseBody, key))
 			w.WriteHeader(buffered.status)
 			_, _ = w.Write(buffered.body.Bytes())
 		})

@@ -91,8 +91,8 @@ func TestHashResponseSHA256WithGzip(t *testing.T) {
 	if rec.Header().Get("Content-Encoding") != "gzip" {
 		t.Fatalf("Content-Encoding = %q, want gzip", rec.Header().Get("Content-Encoding"))
 	}
-	if got, want := rec.Header().Get("HashSHA256"), hashutil.Hash(rec.Body.Bytes(), key); got != want {
-		t.Fatalf("response hash = %q, want hash of transmitted body %q", got, want)
+	if got, want := rec.Header().Get("HashSHA256"), hashutil.Hash(body, key); got != want {
+		t.Fatalf("response hash = %q, want hash of uncompressed body %q", got, want)
 	}
 	zr, err := gzip.NewReader(bytes.NewReader(rec.Body.Bytes()))
 	if err != nil {
