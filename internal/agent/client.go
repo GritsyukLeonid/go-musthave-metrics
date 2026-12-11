@@ -95,7 +95,7 @@ func (c *Client) postCompressed(ctx context.Context, path string, body []byte) e
 		SetHeader("Accept-Encoding", "gzip").
 		SetHeader("Accept", "application/json")
 	if c.key != "" {
-		request.SetHeader("HashSHA256", hashutil.Hash(compressed.Bytes(), c.key))
+		request.SetHeader("HashSHA256", hashutil.Hash(body, c.key))
 	}
 
 	resp, err := request.SetBody(compressed.Bytes()).Post(path)

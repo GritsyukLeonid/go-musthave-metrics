@@ -239,11 +239,22 @@ func TestClientSignsCompressedBody(t *testing.T) {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
-		if got, want := r.Header.Get("HashSHA256"), hashutil.Hash(body, key); got != want {
-			t.Errorf("HashSHA256 = %q, want %q", got, want)
-		}
 		if r.Header.Get("Content-Encoding") != "gzip" {
 			t.Errorf("Content-Encoding = %q, want gzip", r.Header.Get("Content-Encoding"))
+		}
+		zr, err := gzip.NewReader(bytes.NewReader(body))
+		if err != nil {
+			t.Errorf("gzip.NewReader: %v", err)
+			return
+		}
+		plain, err := io.ReadAll(zr)
+		_ = zr.Close()
+		if err != nil {
+			t.Errorf("read decompressed body: %v", err)
+			return
+		}
+		if got, want := r.Header.Get("HashSHA256"), hashutil.Hash(plain, key); got != want {
+			t.Errorf("HashSHA256 = %q, want %q", got, want)
 		}
 		w.WriteHeader(http.StatusOK)
 	}))

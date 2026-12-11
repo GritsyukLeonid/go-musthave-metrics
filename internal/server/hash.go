@@ -17,7 +17,9 @@ func HashSHA256(key string) func(http.Handler) http.Handler {
 				return
 			}
 
-			body, err := io.ReadAll(r.Body)
+			originalBody := r.Body
+			body, err := io.ReadAll(originalBody)
+			_ = originalBody.Close()
 			if err != nil {
 				writeHashError(w, http.StatusBadRequest, "cannot read request body\n", key)
 				return
