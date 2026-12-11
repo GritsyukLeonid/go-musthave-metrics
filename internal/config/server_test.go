@@ -116,11 +116,11 @@ func TestParseServerEnvironmentOverridesFlags(t *testing.T) {
 }
 
 func TestParseServerKeyEnvironment(t *testing.T) {
-\tclearServerEnvironment(t)
-\tt.Setenv("KEY", "env-secret")
-\tgot, err := parseServer(nil, io.Discard)
-\tif err != nil { t.Fatal(err) }
-\tif got.Key != "env-secret" { t.Fatalf("Key = %q", got.Key) }
+	clearServerEnvironment(t)
+	t.Setenv("KEY", "env-secret")
+	got, err := parseServer(nil, io.Discard)
+	if err != nil { t.Fatal(err) }
+	if got.Key != "env-secret" { t.Fatalf("Key = %q", got.Key) }
 }
 
 func TestParseServerInvalidEnvironment(t *testing.T) {

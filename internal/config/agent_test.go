@@ -95,10 +95,10 @@ func TestParseAgent(t *testing.T) {
 }
 
 func TestParseAgentKeyEnvironment(t *testing.T) {
-\tt.Setenv("KEY", "env-secret")
-\tgot, err := parseAgent(nil, io.Discard)
-\tif err != nil { t.Fatal(err) }
-\tif got.Key != "env-secret" { t.Fatalf("Key = %q", got.Key) }
+	t.Setenv("KEY", "env-secret")
+	got, err := parseAgent(nil, io.Discard)
+	if err != nil { t.Fatal(err) }
+	if got.Key != "env-secret" { t.Fatalf("Key = %q", got.Key) }
 }
 
 func TestAgentServerURL(t *testing.T) {
