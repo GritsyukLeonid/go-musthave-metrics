@@ -119,8 +119,12 @@ func TestParseServerKeyEnvironment(t *testing.T) {
 	clearServerEnvironment(t)
 	t.Setenv("KEY", "env-secret")
 	got, err := parseServer(nil, io.Discard)
-	if err != nil { t.Fatal(err) }
-	if got.Key != "env-secret" { t.Fatalf("Key = %q", got.Key) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Key != "env-secret" {
+		t.Fatalf("Key = %q", got.Key)
+	}
 }
 
 func TestParseServerInvalidEnvironment(t *testing.T) {

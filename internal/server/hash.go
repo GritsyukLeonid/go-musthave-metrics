@@ -9,7 +9,9 @@ import (
 	"github.com/GritsyukLeonid/go-musthave-metrics/internal/hashutil"
 )
 
-func HashSHA256(key string) func(http.Handler) http.Handler {
+// HashRequestSHA256 checks the signature of the request body.
+// It must be installed after request decompression middleware.
+func HashRequestSHA256(key string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if key == "" {
@@ -17,24 +19,42 @@ func HashSHA256(key string) func(http.Handler) http.Handler {
 				return
 			}
 
-			originalBody := r.Body
-			body, err := io.ReadAll(originalBody)
-			_ = originalBody.Close()
+			body, err := io.ReadAll(r.Body)
 			if err != nil {
-				writeHashError(w, http.StatusBadRequest, "cannot read request body\n", key)
+				http.Error(w, "cannot read request body", http.StatusBadRequest)
 				return
 			}
+			if r.Body != nil {
+				_ = r.Body.Close()
+			}
 			r.Body = io.NopCloser(bytes.NewReader(body))
+			r.ContentLength = int64(len(body))
 
 			expected := hashutil.Hash(body, key)
 			provided := r.Header.Get("HashSHA256")
 			if len(provided) != len(expected) || subtle.ConstantTimeCompare([]byte(provided), []byte(expected)) != 1 {
-				writeHashError(w, http.StatusBadRequest, "invalid HashSHA256\n", key)
+				http.Error(w, "invalid HashSHA256", http.StatusBadRequest)
+				return
+			}
+
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// HashResponseSHA256 signs the exact response body written to the client.
+// It must wrap response compression middleware so the hash matches transmitted bytes.
+func HashResponseSHA256(key string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if key == "" {
+				next.ServeHTTP(w, r)
 				return
 			}
 
 			buffered := &hashResponseWriter{header: w.Header()}
 			next.ServeHTTP(buffered, r)
+
 			if buffered.status == 0 {
 				buffered.status = http.StatusOK
 			}
@@ -45,21 +65,15 @@ func HashSHA256(key string) func(http.Handler) http.Handler {
 	}
 }
 
-func writeHashError(w http.ResponseWriter, status int, message, key string) {
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("HashSHA256", hashutil.Hash([]byte(message), key))
-	w.WriteHeader(status)
-	_, _ = io.WriteString(w, message)
-}
-
 type hashResponseWriter struct {
 	header http.Header
 	status int
 	body   bytes.Buffer
 }
 
-func (w *hashResponseWriter) Header() http.Header { return w.header }
+func (w *hashResponseWriter) Header() http.Header {
+	return w.header
+}
 
 func (w *hashResponseWriter) WriteHeader(status int) {
 	if w.status == 0 {

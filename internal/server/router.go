@@ -27,9 +27,10 @@ func NewRouterWithKey(store repository.Repository, logger *zap.Logger, db *sql.D
 func newRouter(store repository.Repository, logger *zap.Logger, db *sql.DB, key string) http.Handler {
 	r := chi.NewRouter()
 	r.Use(Logging(logger))
+	r.Use(HashResponseSHA256(key))
 	r.Use(GzipDecompress)
+	r.Use(HashRequestSHA256(key))
 	r.Use(GzipCompress)
-	r.Use(HashSHA256(key))
 
 	r.Method(http.MethodGet, "/ping", handler.NewPing(db))
 	// Legacy endpoints remain available for backward compatibility.

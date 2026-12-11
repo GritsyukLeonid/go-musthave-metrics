@@ -12,8 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	models "github.com/GritsyukLeonid/go-musthave-metrics/internal/model"
 	"github.com/GritsyukLeonid/go-musthave-metrics/internal/hashutil"
+	models "github.com/GritsyukLeonid/go-musthave-metrics/internal/model"
 )
 
 func gauge(name string, value float64) models.Metrics {
@@ -230,7 +230,7 @@ func TestClientSendRespectsContext(t *testing.T) {
 	}
 }
 
-func TestClientSignsCompressedBody(t *testing.T) {
+func TestClientSignsRequestBodyBeforeCompression(t *testing.T) {
 	const key = "secret"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)
