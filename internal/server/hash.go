@@ -22,12 +22,12 @@ func HashRequestSHA256(key string) func(http.Handler) http.Handler {
 			}
 
 			body, err := io.ReadAll(r.Body)
+			if r.Body != nil {
+				_ = r.Body.Close()
+			}
 			if err != nil {
 				http.Error(w, "cannot read request body", http.StatusBadRequest)
 				return
-			}
-			if r.Body != nil {
-				_ = r.Body.Close()
 			}
 			r.Body = io.NopCloser(bytes.NewReader(body))
 			r.ContentLength = int64(len(body))

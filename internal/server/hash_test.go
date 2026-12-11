@@ -138,3 +138,48 @@ func TestHashMiddlewareDisabled(t *testing.T) {
 		t.Fatal("hash middleware should be disabled without key")
 	}
 }
+
+func TestHashMiddlewareWithGzipRequest(t *testing.T) {
+	const key = "secret"
+	body := []byte(`{"test":true}`)
+	var compressed bytes.Buffer
+	zw := gzip.NewWriter(&compressed)
+	if _, err := zw.Write(body); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	called := false
+	handler := HashResponseSHA256(key)(GzipDecompress(HashRequestSHA256(key)(GzipCompress(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		called = true
+		got, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("read decompressed request: %v", err)
+		}
+		if !bytes.Equal(got, body) {
+			t.Errorf("request body = %q, want %q", got, body)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	})))))
+
+	req := httptest.NewRequest(http.MethodPost, "/", &compressed)
+	req.Header.Set("Content-Encoding", "gzip")
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("HashSHA256", hashutil.Hash(body, key))
+	req.Header.Set("Accept-Encoding", "gzip")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if !called {
+		t.Fatal("handler was not called")
+	}
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+	}
+	if got, want := rec.Header().Get("HashSHA256"), hashutil.Hash([]byte(`{"ok":true}`), key); got != want {
+		t.Fatalf("response hash = %q, want %q", got, want)
+	}
+}
