@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"os"
 	"os/signal"
@@ -28,11 +27,16 @@ func main() {
 		os.Exit(exitUsage)
 	}
 	if err := run(cfg); err != nil {
-		log.Fatal(err)
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 }
 
 func run(cfg config.Server) error {
+	logger, err := zap.NewProduction()
+	if err != nil { return err }
+	defer logger.Sync()
+
 	var store repository.Repository
 	var db *sql.DB
 	var fileStore *repository.FileStorage
@@ -58,13 +62,13 @@ func run(cfg config.Server) error {
 			return fmt.Errorf("PostgreSQL 10 or newer is required; server version number is %d", version)
 		}
 
-		sqlStore := repository.NewSQLStorage(db)
+		sqlStore := repository.NewSQLStorage(db, logger)
 		if err := sqlStore.Migrate(); err != nil {
 			return fmt.Errorf("migrate PostgreSQL schema: %w", err)
 		}
 		store = sqlStore
 	} else if cfg.FileStoragePath != "" {
-		fileStore = repository.NewFileStorage(repository.NewMemStorage(), cfg.FileStoragePath, cfg.StoreInterval)
+		fileStore = repository.NewFileStorage(repository.NewMemStorage(), cfg.FileStoragePath, cfg.StoreInterval, logger)
 		if cfg.Restore {
 			if err := fileStore.Restore(); err != nil {
 				return err
@@ -75,13 +79,7 @@ func run(cfg config.Server) error {
 		store = repository.NewMemStorage()
 	}
 
-	logger, err := zap.NewProduction()
-	if err != nil {
-		return err
-	}
-	defer logger.Sync()
-
-	httpServer := &http.Server{Addr: cfg.Address, Handler: server.NewRouter(store, logger, db)}
+	httpServer := &http.Server{Addr: cfg.Address, Handler: server.NewRouterWithKey(store, logger, db, cfg.Key)}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if fileStore != nil {

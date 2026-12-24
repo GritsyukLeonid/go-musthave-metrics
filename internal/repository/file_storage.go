@@ -5,17 +5,19 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
+
+	"go.uber.org/zap"
 
 	models "github.com/GritsyukLeonid/go-musthave-metrics/internal/model"
 )
 
 // FileStorage добавляет сохранение и восстановление к существующему хранилищу.
 type FileStorage struct {
+	logger        *zap.Logger
 	store         Repository
 	path          string
 	storeInterval time.Duration
@@ -23,8 +25,10 @@ type FileStorage struct {
 }
 
 // NewFileStorage создаёт хранилище, использующее файл для персистентности.
-func NewFileStorage(store Repository, path string, storeInterval time.Duration) *FileStorage {
-	return &FileStorage{store: store, path: path, storeInterval: storeInterval}
+func NewFileStorage(store Repository, path string, storeInterval time.Duration, loggers ...*zap.Logger) *FileStorage {
+	logger := zap.NewNop()
+	if len(loggers) != 0 && loggers[0] != nil { logger = loggers[0] }
+	return &FileStorage{store: store, path: path, storeInterval: storeInterval, logger: logger}
 }
 
 // Restore загружает метрики из файла. Отсутствующий файл считается первым запуском.
@@ -126,7 +130,7 @@ func (s *FileStorage) Run(ctx context.Context) {
 			return
 		case <-ticker.C:
 			if err := s.Save(); err != nil {
-				log.Printf("save metrics: %v", err)
+				s.logger.Error("save metrics", zap.Error(err))
 			}
 		}
 	}
@@ -137,7 +141,7 @@ func (s *FileStorage) saveSynchronously() {
 		return
 	}
 	if err := s.Save(); err != nil {
-		log.Printf("save metrics: %v", err)
+		s.logger.Error("save metrics", zap.Error(err))
 	}
 }
 

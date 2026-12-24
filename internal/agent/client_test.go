@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/GritsyukLeonid/go-musthave-metrics/internal/hashutil"
 	models "github.com/GritsyukLeonid/go-musthave-metrics/internal/model"
 )
 
@@ -226,5 +227,40 @@ func TestClientSendRespectsContext(t *testing.T) {
 
 	if err := NewClient(srv.URL).Send(ctx, gauge("Alloc", 1)); err == nil {
 		t.Error("Send() с отменённым контекстом вернул nil; ожидалась ошибка")
+	}
+}
+
+func TestClientSignsRequestBodyBeforeCompression(t *testing.T) {
+	const key = "secret"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("read request body: %v", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		if r.Header.Get("Content-Encoding") != "gzip" {
+			t.Errorf("Content-Encoding = %q, want gzip", r.Header.Get("Content-Encoding"))
+		}
+		zr, err := gzip.NewReader(bytes.NewReader(body))
+		if err != nil {
+			t.Errorf("gzip.NewReader: %v", err)
+			return
+		}
+		plain, err := io.ReadAll(zr)
+		_ = zr.Close()
+		if err != nil {
+			t.Errorf("read decompressed body: %v", err)
+			return
+		}
+		if got, want := r.Header.Get("HashSHA256"), hashutil.Hash(plain, key); got != want {
+			t.Errorf("HashSHA256 = %q, want %q", got, want)
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	if err := NewClient(srv.URL, key).Send(t.Context(), gauge("Alloc", 1.5)); err != nil {
+		t.Fatalf("Send() returned error: %v", err)
 	}
 }

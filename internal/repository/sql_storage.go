@@ -6,21 +6,28 @@ import (
 	"embed"
 	"errors"
 	"fmt"
-	"log"
 	"syscall"
 	"time"
 
 	models "github.com/GritsyukLeonid/go-musthave-metrics/internal/model"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgerrcode"
+	"go.uber.org/zap"
 )
 
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
-type SQLStorage struct{ db *sql.DB }
+type SQLStorage struct {
+ db *sql.DB
+ logger *zap.Logger
+}
 
-func NewSQLStorage(db *sql.DB) *SQLStorage { return &SQLStorage{db: db} }
+func NewSQLStorage(db *sql.DB, loggers ...*zap.Logger) *SQLStorage {
+ logger := zap.NewNop()
+ if len(loggers) != 0 && loggers[0] != nil { logger = loggers[0] }
+ return &SQLStorage{db: db, logger: logger}
+}
 
 // retryPostgres retries transient connection errors and transaction rollbacks.
 // The context also interrupts the backoff when the originating request is canceled.
@@ -73,7 +80,7 @@ func isPostgresTransportError(err error) bool {
 
 func (s *SQLStorage) UpdateGauge(name string, value float64) {
 	if err := s.UpdateGaugeContext(context.Background(), name, value); err != nil {
-		log.Printf("update gauge %s: %v", name, err)
+		s.logger.Error("update gauge", zap.String("metric", name), zap.Error(err))
 	}
 }
 
@@ -87,7 +94,7 @@ func (s *SQLStorage) UpdateGaugeContext(ctx context.Context, name string, value 
 
 func (s *SQLStorage) UpdateCounter(name string, delta int64) {
 	if err := s.UpdateCounterContext(context.Background(), name, delta); err != nil {
-		log.Printf("update counter %s: %v", name, err)
+		s.logger.Error("update counter", zap.String("metric", name), zap.Error(err))
 	}
 }
 
@@ -165,7 +172,7 @@ func (s *SQLStorage) Gauges() map[string]float64 {
 		}
 	}
 	if err := rows.Err(); err != nil {
-		log.Printf("iterate gauge metrics: %v", err)
+		s.logger.Error("iterate gauge metrics", zap.Error(err))
 	}
 	return result
 }
@@ -184,7 +191,7 @@ func (s *SQLStorage) Counters() map[string]int64 {
 		}
 	}
 	if err := rows.Err(); err != nil {
-		log.Printf("iterate counter metrics: %v", err)
+		s.logger.Error("iterate counter metrics", zap.Error(err))
 	}
 	return result
 }
