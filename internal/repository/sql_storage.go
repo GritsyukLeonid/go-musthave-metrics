@@ -10,8 +10,8 @@ import (
 	"time"
 
 	models "github.com/GritsyukLeonid/go-musthave-metrics/internal/model"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgerrcode"
+	"github.com/jackc/pgx/v5/pgconn"
 	"go.uber.org/zap"
 )
 
@@ -19,14 +19,12 @@ import (
 var migrationFiles embed.FS
 
 type SQLStorage struct {
- db *sql.DB
- logger *zap.Logger
+	db     *sql.DB
+	logger *zap.Logger
 }
 
-func NewSQLStorage(db *sql.DB, loggers ...*zap.Logger) *SQLStorage {
- logger := zap.NewNop()
- if len(loggers) != 0 && loggers[0] != nil { logger = loggers[0] }
- return &SQLStorage{db: db, logger: logger}
+func NewSQLStorage(db *sql.DB, logger *zap.Logger) *SQLStorage {
+	return &SQLStorage{db: db, logger: logger}
 }
 
 // retryPostgres retries transient connection errors and transaction rollbacks.

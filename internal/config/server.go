@@ -19,7 +19,7 @@ type Server struct {
 	Restore bool
 	// DatabaseDSN — строка подключения к PostgreSQL, флаг -d.
 	DatabaseDSN string
-	Key             string
+	Key         string
 }
 
 // ParseServer разбирает аргументы сервера, обычно os.Args[1:].
@@ -39,7 +39,6 @@ func parseServer(args []string, out io.Writer) (Server, error) {
 	fs.BoolVar(&cfg.Restore, "r", true, "восстанавливать метрики из файла при запуске")
 	fs.StringVar(&cfg.DatabaseDSN, "d", "", "строка подключения к PostgreSQL")
 	fs.StringVar(&cfg.Key, "k", "", "ключ для подписи данных")
-
 
 	if value, exists := os.LookupEnv("KEY"); exists {
 		cfg.Key = value

@@ -218,7 +218,9 @@ func TestAgentRunKeepsGoingAfterError(t *testing.T) {
 // когда полноценная заглушка тесту не нужна.
 type senderFunc func(ctx context.Context, batch []models.Metrics) error
 
-func (f senderFunc) SendBatch(ctx context.Context, metrics []models.Metrics) error { return f(ctx, metrics) }
+func (f senderFunc) SendBatch(ctx context.Context, metrics []models.Metrics) error {
+	return f(ctx, metrics)
+}
 
 var _ BatchSender = senderFunc(nil)
 
@@ -230,7 +232,9 @@ func TestWorkerPoolBoundsConcurrentRequests(t *testing.T) {
 		n := active.Add(1)
 		for {
 			old := maxActive.Load()
-			if n <= old || maxActive.CompareAndSwap(old, n) { break }
+			if n <= old || maxActive.CompareAndSwap(old, n) {
+				break
+			}
 		}
 		started <- struct{}{}
 		<-release
@@ -242,49 +246,74 @@ func TestWorkerPoolBoundsConcurrentRequests(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- a.Run(ctx) }()
 	for i := 0; i < 2; i++ {
-		select { case <-started: case <-time.After(time.Second): t.Fatal("workers did not start") }
+		select {
+		case <-started:
+		case <-time.After(time.Second):
+			t.Fatal("workers did not start")
+		}
 	}
-	if got := maxActive.Load(); got != 2 { t.Fatalf("active sends = %d, want exactly 2", got) }
+	if got := maxActive.Load(); got != 2 {
+		t.Fatalf("active sends = %d, want exactly 2", got)
+	}
 	cancel()
 	close(release)
-	select { case <-done: case <-time.After(time.Second): t.Fatal("agent did not stop") }
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("agent did not stop")
+	}
 }
 
 // A counter is not acknowledged when a send is still outstanding or fails.
 func TestBatchAckOnlyOnSuccess(t *testing.T) {
- collector := newTestCollector()
- collector.Poll()
- initial := collector.Reserve()
- if got := pollCountOf(t, initial); got != 1 { t.Fatalf("first delta = %d", got) }
- if got := pollCountOf(t, collector.Collect()); got != 1 {
-  t.Fatalf("counter acknowledged before delivery: %d", got)
- }
- another := collector.Reserve()
- if got := pollCountOf(t, another); got != 0 { t.Fatalf("in-flight delta duplicated: %d", got) }
- collector.Nack(initial)
- collector.Ack(another)
- retry := collector.Reserve()
- if got := pollCountOf(t, retry); got != 1 { t.Fatalf("failed delta not retried: %d", got) }
- collector.Ack(retry)
- if got := pollCountOf(t, collector.Collect()); got != 0 { t.Fatalf("delivered delta remains: %d", got) }
+	collector := newTestCollector()
+	collector.Poll()
+	initial := collector.Reserve()
+	if got := pollCountOf(t, initial); got != 1 {
+		t.Fatalf("first delta = %d", got)
+	}
+	if got := pollCountOf(t, collector.Collect()); got != 1 {
+		t.Fatalf("counter acknowledged before delivery: %d", got)
+	}
+	another := collector.Reserve()
+	if got := pollCountOf(t, another); got != 0 {
+		t.Fatalf("in-flight delta duplicated: %d", got)
+	}
+	collector.Nack(initial)
+	collector.Ack(another)
+	retry := collector.Reserve()
+	if got := pollCountOf(t, retry); got != 1 {
+		t.Fatalf("failed delta not retried: %d", got)
+	}
+	collector.Ack(retry)
+	if got := pollCountOf(t, collector.Collect()); got != 0 {
+		t.Fatalf("delivered delta remains: %d", got)
+	}
 }
 
 func TestReportLoopEnqueuesOneBatch(t *testing.T) {
- collector := newTestCollector()
- collector.Poll()
- a := newAgentWithSystemStats(collector, newStubSender(), time.Hour, time.Millisecond, 1, stubSystemStats())
- jobs := make(chan []models.Metrics, 1)
- ctx, cancel := context.WithCancel(t.Context())
- done := make(chan struct{})
- go func() { a.reportLoop(ctx, jobs); close(done) }()
- select {
- case batch := <-jobs:
-  if len(batch) < 20 { t.Fatalf("batch only has %d metrics", len(batch)) }
-  if got := pollCountOf(t, batch); got != 1 { t.Fatalf("delta = %d", got) }
-  if got := pollCountOf(t, collector.Collect()); got != 1 { t.Fatalf("ack before send: %d", got) }
-  collector.Ack(batch)
- case <-time.After(time.Second): t.Fatal("no batch enqueued")
- }
- cancel()
- <-done
+	collector := newTestCollector()
+	collector.Poll()
+	a := newAgentWithSystemStats(collector, newStubSender(), time.Hour, time.Millisecond, 1, stubSystemStats())
+	jobs := make(chan []models.Metrics, 1)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { a.reportLoop(ctx, jobs); close(done) }()
+	select {
+	case batch := <-jobs:
+		if len(batch) < 20 {
+			t.Fatalf("batch only has %d metrics", len(batch))
+		}
+		if got := pollCountOf(t, batch); got != 1 {
+			t.Fatalf("delta = %d", got)
+		}
+		if got := pollCountOf(t, collector.Collect()); got != 1 {
+			t.Fatalf("ack before send: %d", got)
+		}
+		collector.Ack(batch)
+	case <-time.After(time.Second):
+		t.Fatal("no batch enqueued")
+	}
+	cancel()
+	<-done
 }

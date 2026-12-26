@@ -16,7 +16,7 @@ type Agent struct {
 	ReportInterval time.Duration
 	// PollInterval — частота опроса метрик из пакета runtime, флаг -p.
 	PollInterval time.Duration
-	Key string
+	Key          string
 	// RateLimit — максимальное число одновременно выполняющихся запросов, флаг -l.
 	RateLimit int
 }

@@ -10,8 +10,8 @@ import (
 
 type systemStats struct {
 	virtualMemory func() (*mem.VirtualMemoryStat, error)
-	cpuPercent     func() ([]float64, error)
-	cpuCount       func() (int, error)
+	cpuPercent    func() ([]float64, error)
+	cpuCount      func() (int, error)
 }
 
 func newSystemStats() systemStats {

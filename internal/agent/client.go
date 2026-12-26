@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	models "github.com/GritsyukLeonid/go-musthave-metrics/internal/model"
 	"github.com/GritsyukLeonid/go-musthave-metrics/internal/hashutil"
+	models "github.com/GritsyukLeonid/go-musthave-metrics/internal/model"
 	"github.com/go-resty/resty/v2"
 )
 

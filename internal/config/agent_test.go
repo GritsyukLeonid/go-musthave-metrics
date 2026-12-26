@@ -140,36 +140,50 @@ func TestAgentServerURL(t *testing.T) {
 
 func TestParseAgentRateLimit(t *testing.T) {
 	got, err := parseAgent([]string{"-l=4"}, io.Discard)
-	if err != nil { t.Fatal(err) }
-	if got.RateLimit != 4 { t.Fatalf("RateLimit = %d, want 4", got.RateLimit) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.RateLimit != 4 {
+		t.Fatalf("RateLimit = %d, want 4", got.RateLimit)
+	}
 }
 func TestParseAgentRateLimitEnvironment(t *testing.T) {
 	t.Setenv("RATE_LIMIT", "5")
 	got, err := parseAgent(nil, io.Discard)
-	if err != nil { t.Fatal(err) }
-	if got.RateLimit != 5 { t.Fatalf("RateLimit = %d, want 5", got.RateLimit) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.RateLimit != 5 {
+		t.Fatalf("RateLimit = %d, want 5", got.RateLimit)
+	}
 }
 func TestParseAgentInvalidRateLimit(t *testing.T) {
 	for _, args := range [][]string{{"-l=0"}, {"-l=-1"}} {
-		if _, err := parseAgent(args, io.Discard); err == nil { t.Errorf("parseAgent(%v) expected error", args) }
+		if _, err := parseAgent(args, io.Discard); err == nil {
+			t.Errorf("parseAgent(%v) expected error", args)
+		}
 	}
 }
 func TestParseAgentInvalidRateLimitEnvironment(t *testing.T) {
 	t.Setenv("RATE_LIMIT", "invalid")
-	if _, err := parseAgent(nil, io.Discard); err == nil { t.Fatal("expected invalid RATE_LIMIT error") }
+	if _, err := parseAgent(nil, io.Discard); err == nil {
+		t.Fatal("expected invalid RATE_LIMIT error")
+	}
 }
 
 // Explicit flags must win over the environment, including the signing key.
 func TestParseAgentFlagsOverrideEnvironment(t *testing.T) {
- t.Setenv("ADDRESS", "env:1234")
- t.Setenv("KEY", "environment-key")
- t.Setenv("RATE_LIMIT", "5")
- t.Setenv("REPORT_INTERVAL", "15")
- t.Setenv("POLL_INTERVAL", "12")
- got, err := parseAgent([]string{"-a=flag:9090", "-k=flag-key", "-l=3", "-r=6", "-p=2"}, io.Discard)
- if err != nil { t.Fatal(err) }
- if got.Address != "flag:9090" || got.Key != "flag-key" ||
-  got.RateLimit != 3 || got.ReportInterval != 6*time.Second || got.PollInterval != 2*time.Second {
-  t.Fatalf("flags must override environment: %+v", got)
- }
+	t.Setenv("ADDRESS", "env:1234")
+	t.Setenv("KEY", "environment-key")
+	t.Setenv("RATE_LIMIT", "5")
+	t.Setenv("REPORT_INTERVAL", "15")
+	t.Setenv("POLL_INTERVAL", "12")
+	got, err := parseAgent([]string{"-a=flag:9090", "-k=flag-key", "-l=3", "-r=6", "-p=2"}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Address != "flag:9090" || got.Key != "flag-key" ||
+		got.RateLimit != 3 || got.ReportInterval != 6*time.Second || got.PollInterval != 2*time.Second {
+		t.Fatalf("flags must override environment: %+v", got)
+	}
 }

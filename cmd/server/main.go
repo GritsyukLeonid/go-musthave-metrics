@@ -34,7 +34,9 @@ func main() {
 
 func run(cfg config.Server) error {
 	logger, err := zap.NewProduction()
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	defer logger.Sync()
 
 	var store repository.Repository

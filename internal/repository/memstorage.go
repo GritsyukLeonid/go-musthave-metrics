@@ -62,13 +62,17 @@ func (s *MemStorage) UpdateGaugeContext(ctx context.Context, name string, value 
 }
 
 func (s *MemStorage) UpdateCounterContext(ctx context.Context, name string, delta int64) error {
-	if err := ctx.Err(); err != nil { return err }
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	s.UpdateCounter(name, delta)
 	return nil
 }
 
 func (s *MemStorage) UpdateBatchContext(ctx context.Context, metrics []models.Metrics) error {
-	if err := ctx.Err(); err != nil { return err }
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	return s.UpdateBatch(metrics)
 }
 

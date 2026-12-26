@@ -180,12 +180,14 @@ func TestParseServerFileStorageFallback(t *testing.T) {
 
 // Explicit -k and -d override values from KEY and DATABASE_DSN.
 func TestParseServerSecretFlagsOverrideEnvironment(t *testing.T) {
- clearServerEnvironment(t)
- t.Setenv("KEY", "environment-key")
- t.Setenv("DATABASE_DSN", "postgres://env/database")
- got, err := parseServer([]string{"-k=flag-key", "-d=postgres://flag/database"}, io.Discard)
- if err != nil { t.Fatal(err) }
- if got.Key != "flag-key" || got.DatabaseDSN != "postgres://flag/database" {
-  t.Fatalf("flags must override environment: %+v", got)
- }
+	clearServerEnvironment(t)
+	t.Setenv("KEY", "environment-key")
+	t.Setenv("DATABASE_DSN", "postgres://env/database")
+	got, err := parseServer([]string{"-k=flag-key", "-d=postgres://flag/database"}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Key != "flag-key" || got.DatabaseDSN != "postgres://flag/database" {
+		t.Fatalf("flags must override environment: %+v", got)
+	}
 }

@@ -25,9 +25,7 @@ type FileStorage struct {
 }
 
 // NewFileStorage создаёт хранилище, использующее файл для персистентности.
-func NewFileStorage(store Repository, path string, storeInterval time.Duration, loggers ...*zap.Logger) *FileStorage {
-	logger := zap.NewNop()
-	if len(loggers) != 0 && loggers[0] != nil { logger = loggers[0] }
+func NewFileStorage(store Repository, path string, storeInterval time.Duration, logger *zap.Logger) *FileStorage {
 	return &FileStorage{store: store, path: path, storeInterval: storeInterval, logger: logger}
 }
 

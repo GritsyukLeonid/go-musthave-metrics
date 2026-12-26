@@ -31,7 +31,9 @@ func main() {
 
 func run(cfg config.Agent) error {
 	logger, err := zap.NewProduction()
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	defer logger.Sync()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

@@ -96,9 +96,9 @@ func TestCollectSystemMetricsPropagatesErrors(t *testing.T) {
 
 // stubSystemStats avoids host-dependent calls during worker-pool tests.
 func stubSystemStats() systemStats {
- return systemStats{
-  virtualMemory: func() (*mem.VirtualMemoryStat, error) { return &mem.VirtualMemoryStat{}, nil },
-  cpuCount: func() (int, error) { return 1, nil },
-  cpuPercent: func() ([]float64, error) { return []float64{0}, nil },
- }
+	return systemStats{
+		virtualMemory: func() (*mem.VirtualMemoryStat, error) { return &mem.VirtualMemoryStat{}, nil },
+		cpuCount:      func() (int, error) { return 1, nil },
+		cpuPercent:    func() ([]float64, error) { return []float64{0}, nil },
+	}
 }
