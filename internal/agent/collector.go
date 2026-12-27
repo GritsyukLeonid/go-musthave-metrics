@@ -5,98 +5,125 @@ import (
 	"math/rand/v2"
 	"runtime"
 	"slices"
+	"sync"
 
 	models "github.com/GritsyukLeonid/go-musthave-metrics/internal/model"
 )
 
-// Имена метрик, которых нет в runtime.MemStats: агент считает их сам.
 const (
 	PollCount   = "PollCount"
 	RandomValue = "RandomValue"
 )
 
-// Collector снимает метрики рантайма и хранит последний снимок.
-//
-// Все методы вызываются из одной горутины — из цикла Agent.Run, поэтому
-// внутренней синхронизации здесь нет. Когда опрос и отправка разъедутся
-// по разным горутинам, сюда добавится mutex, а сигнатуры не изменятся.
-type Collector struct {
-	gauges    map[string]float64
-	pollCount int64
+type metricValue struct {
+	name  string
+	value float64
+}
 
-	// Обе зависимости подменяются в тестах: runtime.ReadMemStats возвращает
-	// значения, которые невозможно предсказать, а rand — воспроизвести.
+type Collector struct {
+	mu           sync.Mutex
+	gauges       map[string]float64
+	pollCount    int64
+	inFlight     int64
+	extraMetrics map[string]float64
 	readMemStats func(*runtime.MemStats)
 	random       func() float64
 }
 
-// NewCollector возвращает коллектор, читающий метрики настоящего процесса.
 func NewCollector() *Collector {
 	return &Collector{
 		gauges:       make(map[string]float64),
+		extraMetrics: make(map[string]float64),
 		readMemStats: runtime.ReadMemStats,
 		random:       rand.Float64,
 	}
 }
 
-// Poll обновляет снимок метрик и увеличивает счётчик опросов.
 func (c *Collector) Poll() {
 	var ms runtime.MemStats
 	c.readMemStats(&ms)
+	gauges := memStatsGauges(&ms)
+	gauges[RandomValue] = c.random()
 
-	// Карта пересоздаётся целиком: так в снимке не останется метрики,
-	// которую перестали собирать.
-	c.gauges = memStatsGauges(&ms)
-	c.gauges[RandomValue] = c.random()
+	c.mu.Lock()
+	c.gauges = gauges
 	c.pollCount++
+	c.mu.Unlock()
 }
 
-// Collect возвращает снимок метрик для отправки на сервер.
-//
-// Порядок фиксирован (по имени): так запросы агента воспроизводимы,
-// а тесты не зависят от случайного порядка обхода карты.
-func (c *Collector) Collect() []models.Metrics {
-	metrics := make([]models.Metrics, 0, len(c.gauges)+1)
+func (c *Collector) SetExtra(metrics []metricValue) {
+	extra := make(map[string]float64, len(metrics))
+	for _, m := range metrics {
+		extra[m.name] = m.value
+	}
+	c.mu.Lock()
+	c.extraMetrics = extra
+	c.mu.Unlock()
+}
 
-	for _, name := range slices.Sorted(maps.Keys(c.gauges)) {
-		// Значение копируется в локальную переменную: в Metrics лежит
-		// указатель, и снимок не должен ссылаться на внутренности карты.
-		value := c.gauges[name]
-		metrics = append(metrics, models.Metrics{
-			ID:    name,
-			MType: models.Gauge,
-			Value: &value,
-		})
+func (c *Collector) Collect() []models.Metrics {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.collectLocked(c.pollCount)
+}
+
+// Reserve excludes increments already assigned to in-flight batches.
+func (c *Collector) Reserve() []models.Metrics {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	delta := c.pollCount - c.inFlight
+	snapshot := c.collectLocked(delta)
+	c.inFlight += delta
+	return snapshot
+}
+
+func (c *Collector) collectLocked(delta int64) []models.Metrics {
+	all := make(map[string]float64, len(c.gauges)+len(c.extraMetrics))
+	for key, value := range c.gauges {
+		all[key] = value
+	}
+	for key, value := range c.extraMetrics {
+		all[key] = value
 	}
 
-	delta := c.pollCount
-	metrics = append(metrics, models.Metrics{
-		ID:    PollCount,
-		MType: models.Counter,
-		Delta: &delta,
-	})
-
-	return metrics
+	out := make([]models.Metrics, 0, len(all)+1)
+	for _, name := range slices.Sorted(maps.Keys(all)) {
+		value := all[name]
+		out = append(out, models.Metrics{ID: name, MType: models.Gauge, Value: &value})
+	}
+	out = append(out, models.Metrics{ID: PollCount, MType: models.Counter, Delta: &delta})
+	return out
 }
 
-// Ack сообщает коллектору, что снимок доставлен: счётчик опросов
-// уменьшается на уже отправленную величину.
-//
-// Сервер складывает counter, поэтому отправлять нарастающий итог нельзя —
-// его значение утроится за три отчёта. Агент отдаёт приращение с прошлого
-// успешного отчёта, а при ошибке Ack не вызывается, и неотправленные
-// опросы уедут вместе со следующим снимком.
+// Ack removes delivered increments and their reservation only after success.
 func (c *Collector) Ack(sent []models.Metrics) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	for _, m := range sent {
-		if m.ID == PollCount && m.MType == models.Counter && m.Delta != nil {
-			c.pollCount -= *m.Delta
+		if m.ID != PollCount || m.MType != models.Counter || m.Delta == nil {
+			continue
+		}
+		c.pollCount -= *m.Delta
+		if c.inFlight >= *m.Delta {
+			c.inFlight -= *m.Delta
+		} else {
+			c.inFlight = 0
 		}
 	}
 }
 
-// memStatsGauges переводит поля runtime.MemStats в метрики типа gauge.
-// Список задан инкрементом, поэтому он перечислен явно, а не собран
-// рефлексией по структуре: лишние поля MemStats серверу не нужны.
+// Nack makes failed increments available to a subsequent report.
+func (c *Collector) Nack(sent []models.Metrics) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, m := range sent {
+		if m.ID == PollCount && m.MType == models.Counter && m.Delta != nil {
+			c.inFlight -= *m.Delta
+		}
+	}
+}
+
 func memStatsGauges(ms *runtime.MemStats) map[string]float64 {
 	return map[string]float64{
 		"Alloc":         float64(ms.Alloc),

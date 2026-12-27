@@ -9,6 +9,7 @@ import (
 	"time"
 
 	models "github.com/GritsyukLeonid/go-musthave-metrics/internal/model"
+	"go.uber.org/zap"
 )
 
 func TestFileStorageSaveAndRestore(t *testing.T) {
@@ -17,7 +18,7 @@ func TestFileStorageSaveAndRestore(t *testing.T) {
 	store.UpdateGauge("Alloc", 12.5)
 	store.UpdateCounter("PollCount", 42)
 
-	fileStore := NewFileStorage(store, path, time.Second)
+	fileStore := NewFileStorage(store, path, time.Second, zap.NewNop())
 	if err := fileStore.Save(); err != nil {
 		t.Fatalf("Save() error = %v", err)
 	}
@@ -35,7 +36,7 @@ func TestFileStorageSaveAndRestore(t *testing.T) {
 	}
 
 	restored := NewMemStorage()
-	restoredFileStore := NewFileStorage(restored, path, time.Second)
+	restoredFileStore := NewFileStorage(restored, path, time.Second, zap.NewNop())
 	if err := restoredFileStore.Restore(); err != nil {
 		t.Fatalf("Restore() error = %v", err)
 	}
@@ -48,7 +49,7 @@ func TestFileStorageSaveAndRestore(t *testing.T) {
 }
 
 func TestFileStorageRestoreMissingFile(t *testing.T) {
-	fileStore := NewFileStorage(NewMemStorage(), filepath.Join(t.TempDir(), "missing.json"), time.Second)
+	fileStore := NewFileStorage(NewMemStorage(), filepath.Join(t.TempDir(), "missing.json"), time.Second, zap.NewNop())
 	if err := fileStore.Restore(); err != nil {
 		t.Fatalf("Restore() for missing file error = %v, want nil", err)
 	}
@@ -56,7 +57,7 @@ func TestFileStorageRestoreMissingFile(t *testing.T) {
 
 func TestFileStorageSavesSynchronously(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "metrics.json")
-	fileStore := NewFileStorage(NewMemStorage(), path, 0)
+	fileStore := NewFileStorage(NewMemStorage(), path, 0, zap.NewNop())
 
 	fileStore.UpdateGauge("Alloc", 3.5)
 	data, err := os.ReadFile(path)
@@ -73,7 +74,7 @@ func TestFileStorageSavesSynchronously(t *testing.T) {
 }
 
 func TestFileStorageRunStopsWithContext(t *testing.T) {
-	fileStore := NewFileStorage(NewMemStorage(), filepath.Join(t.TempDir(), "metrics.json"), time.Millisecond)
+	fileStore := NewFileStorage(NewMemStorage(), filepath.Join(t.TempDir(), "metrics.json"), time.Millisecond, zap.NewNop())
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {

@@ -13,14 +13,30 @@ import (
 )
 
 func NewRouter(store repository.Repository, logger *zap.Logger, databases ...*sql.DB) http.Handler {
-	r := chi.NewRouter()
-	r.Use(Logging(logger))
-	r.Use(GzipDecompress)
-	r.Use(GzipCompress)
 	var db *sql.DB
 	if len(databases) > 0 {
 		db = databases[0]
 	}
+	return newRouter(store, logger, db, "")
+}
+
+func NewRouterWithKey(store repository.Repository, logger *zap.Logger, db *sql.DB, key string) http.Handler {
+	return newRouter(store, logger, db, key)
+}
+
+func newRouter(store repository.Repository, logger *zap.Logger, db *sql.DB, key string) http.Handler {
+	r := chi.NewRouter()
+	r.Use(Logging(logger))
+	// Response compression wraps signing; request decompression precedes verification.
+	r.Use(GzipCompress)
+	if key != "" {
+		r.Use(HashResponseSHA256(key))
+	}
+	r.Use(GzipDecompress)
+	if key != "" {
+		r.Use(HashRequestSHA256(key))
+	}
+
 	r.Method(http.MethodGet, "/ping", handler.NewPing(db))
 	// Legacy endpoints remain available for backward compatibility.
 	r.Method(http.MethodPost, "/update/{type}/{name}/{value}", handler.NewUpdate(store))
